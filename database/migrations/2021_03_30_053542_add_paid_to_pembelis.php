@@ -14,10 +14,10 @@ class AddPaidToPembelis extends Migration
     public function up()
     {
         Schema::table('pembelis', function (Blueprint $table) {
-            $table->string("nama");
-            $table->string("alamat");
-            $table->string("no_hp");
-            $table->softDeletes();
+            if (!Schema::hasColumn('pembelis', 'nama')) { $table->string("nama"); }
+            if (!Schema::hasColumn('pembelis', 'alamat')) { $table->string("alamat"); }
+            if (!Schema::hasColumn('pembelis', 'no_hp')) { $table->string("no_hp"); }
+            if (!Schema::hasColumn('pembelis', 'deleted_at')) { $table->softDeletes(); }
         });
     }
 

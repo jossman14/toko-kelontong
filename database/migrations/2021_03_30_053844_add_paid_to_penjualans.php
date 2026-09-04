@@ -14,9 +14,9 @@ class AddPaidToPenjualans extends Migration
     public function up()
     {
         Schema::table('penjualans', function (Blueprint $table) {
-            $table->string('id_pembeli');
-            $table->string('jumlah_total');
-            $table->softDeletes();
+            if (!Schema::hasColumn('penjualans', 'id_pembeli')) { $table->string('id_pembeli'); }
+            if (!Schema::hasColumn('penjualans', 'jumlah_total')) { $table->string('jumlah_total'); }
+            if (!Schema::hasColumn('penjualans', 'deleted_at')) { $table->softDeletes(); }
         });
     }
 

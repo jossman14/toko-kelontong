@@ -14,10 +14,10 @@ class AddPaidToHutangs extends Migration
     public function up()
     {
         Schema::table('hutangs', function (Blueprint $table) {
-            $table->string("id_pembeli");
-            $table->string("id_penjualan");
-            $table->string("jumlah_kurang");
-            $table->softDeletes();
+            if (!Schema::hasColumn('hutangs', 'id_pembeli')) { $table->string("id_pembeli"); }
+            if (!Schema::hasColumn('hutangs', 'id_penjualan')) { $table->string("id_penjualan"); }
+            if (!Schema::hasColumn('hutangs', 'jumlah_kurang')) { $table->string("jumlah_kurang"); }
+            if (!Schema::hasColumn('hutangs', 'deleted_at')) { $table->softDeletes(); }
         });
     }
 

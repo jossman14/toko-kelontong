@@ -4,7 +4,7 @@ use Illuminate\Support\Facades\Schema;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Database\Migrations\Migration;
 
-class AddPaidToDetailPenjualans extends Migration
+class AddIdPenjualanToDetailPenjualans extends Migration
 {
     /**
      * Run the migrations.
@@ -14,7 +14,7 @@ class AddPaidToDetailPenjualans extends Migration
     public function up()
     {
         Schema::table('detail_penjualans', function (Blueprint $table) {
-            $table->string("id_penjualan");
+            if (!Schema::hasColumn('detail_penjualans', 'id_penjualan')) { $table->string("id_penjualan"); }
         });
     }
 

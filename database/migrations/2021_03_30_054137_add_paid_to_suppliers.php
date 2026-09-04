@@ -14,11 +14,11 @@ class AddPaidToSuppliers extends Migration
     public function up()
     {
         Schema::table('suppliers', function (Blueprint $table) {
-            $table->softDeletes();
-            $table->string("nama_supplier");
-            $table->string("alamat");
-            $table->string("no_hp");
-            $table->text("catatan");
+            if (!Schema::hasColumn('suppliers', 'deleted_at')) { $table->softDeletes(); }
+            if (!Schema::hasColumn('suppliers', 'nama_supplier')) { $table->string("nama_supplier"); }
+            if (!Schema::hasColumn('suppliers', 'alamat')) { $table->string("alamat"); }
+            if (!Schema::hasColumn('suppliers', 'no_hp')) { $table->string("no_hp"); }
+            if (!Schema::hasColumn('suppliers', 'catatan')) { $table->text("catatan"); }
         });
     }
 

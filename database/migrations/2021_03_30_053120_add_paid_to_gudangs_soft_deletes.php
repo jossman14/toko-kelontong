@@ -14,7 +14,7 @@ class AddPaidToGudangsSoftDeletes extends Migration
     public function up()
     {
         Schema::table('gudangs', function (Blueprint $table) {
-            $table->softDeletes();
+            if (!Schema::hasColumn('gudangs', 'deleted_at')) { $table->softDeletes(); }
         });
     }
 
