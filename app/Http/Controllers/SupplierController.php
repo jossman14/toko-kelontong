@@ -2,111 +2,56 @@
 
 namespace App\Http\Controllers;
 
-use App\supplier;
-
+use App\Models\Supplier;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\View\View;
 
 class SupplierController extends Controller
 {
-
-    public function __construct()
+    public function index(): View
     {
-        $this->supplierModel = new supplier();
-    }
-    /**
-     * Display a listing of the resource.
-     *
-     * @return \Illuminate\Http\Response
-     */
-    public function index()
-    {
-        $data = supplier::all();
-
-
-        return view('supplier.index', compact('data'));
+        return view('supplier.index', ['data' => Supplier::orderBy('nama_supplier')->paginate(25)]);
     }
 
-    /**
-     * Show the form for creating a new resource.
-     *
-     * @return \Illuminate\Http\Response
-     */
-    public function create()
+    public function create(): View
     {
-        //mengarah ke halaman tambah supplier
-        return view('supplier.create');
+        return view('supplier.form', ['supplier' => new Supplier]);
     }
 
-    /**
-     * Store a newly created resource in storage.
-     *
-     * @param  \Illuminate\Http\Request  $request
-     * @return \Illuminate\Http\Response
-     */
-    public function store(Request $request)
+    public function store(Request $request): RedirectResponse
     {
+        Supplier::create($this->data($request));
 
-        supplier::create($request->all());
-
-
-        return redirect("/supplier")->with("hasil", "Data supplier Berhasil ditambahkan!");
+        return redirect('/supplier')->with('hasil', 'Supplier ditambahkan.');
     }
 
-    /**
-     * Display the specified resource.
-     *
-     * @param  \App\supplier  $supplier
-     * @return \Illuminate\Http\Response
-     */
-    public function show(supplier $supplier)
+    public function edit(Supplier $supplier): View
     {
-        //
+        return view('supplier.form', compact('supplier'));
     }
 
-    /**
-     * Show the form for editing the specified resource.
-     *
-     * @param  \App\supplier  $supplier
-     * @return \Illuminate\Http\Response
-     */
-    public function edit(supplier $supplier)
+    public function update(Request $request, Supplier $supplier): RedirectResponse
     {
-        return view("supplier.edit", compact("supplier"));
+        $supplier->update($this->data($request));
+
+        return redirect('/supplier')->with('hasil', 'Supplier disimpan.');
     }
 
-    /**
-     * Update the specified resource in storage.
-     *
-     * @param  \Illuminate\Http\Request  $request
-     * @param  \App\supplier  $supplier
-     * @return \Illuminate\Http\Response
-     */
-    public function update(Request $request, supplier $supplier)
+    public function destroy(Supplier $supplier): RedirectResponse
     {
+        $supplier->delete();
 
-        supplier::where("id", $supplier->id)
-            ->update([
-                "nama_supplier" => $request->nama_supplier ? $request->nama_supplier : $supplier->nama_supplier,
-                "alamat" => $request->alamat ? $request->alamat : $supplier->alamat,
-                "no_hp" => $request->no_hp ? $request->no_hp : $supplier->no_hp,
-                "catatan" => $request->catatan ? $request->catatan : $supplier->catatan,
-
-            ]);
-
-        return redirect("/supplier")->with("hasil", "selamat data supplier anda berhasil diedit!");
+        return redirect('/supplier')->with('hasil', "{$supplier->nama_supplier} dihapus.");
     }
 
-    /**
-     * Remove the specified resource from storage.
-     *
-     * @param  \App\supplier  $supplier
-     * @return \Illuminate\Http\Response
-     */
-    public function destroy(supplier $supplier)
+    private function data(Request $request): array
     {
-        // dd($supplier);
-        supplier::destroy($supplier->id);
-        // $data = $this->supplierModel->HapusDatasupplier($supplier->id);
-        return redirect("/supplier")->with("hasil", "selamat data anda berhasil dihapus!");
+        return $request->validate([
+            'nama_supplier' => 'required|string|max:255',
+            'alamat' => 'nullable|string|max:255',
+            'no_hp' => ['nullable', 'string', 'max:30', 'regex:/^\+?[0-9 ()-]+$/'],
+            'catatan' => 'nullable|string|max:2000',
+        ]);
     }
 }

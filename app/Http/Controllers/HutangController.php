@@ -2,115 +2,46 @@
 
 namespace App\Http\Controllers;
 
-use App\hutang;
-use App\pembeli;
-use App\penjualan;
-
+use App\Models\Hutang;
+use App\Models\Pembeli;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
+use Illuminate\View\View;
 
 class HutangController extends Controller
 {
-
-    public function __construct()
+    public function index(): View
     {
-        $this->hutangModel = new hutang();
-    }
-    /**
-     * Display a listing of the resource.
-     *
-     * @return \Illuminate\Http\Response
-     */
-    public function index()
-    {
-        $data = hutang::with("pembeli", "penjualan")->get();
-
-        return view('hutang.index', compact('data'));
+        return view('hutang.index', [
+            'data' => Hutang::with('pembeli')->orderByRaw('jumlah_kurang = 0')->latest('id')->paginate(25),
+            'total' => Hutang::sum('jumlah_kurang'),
+        ]);
     }
 
-    /**
-     * Show the form for creating a new resource.
-     *
-     * @return \Illuminate\Http\Response
-     */
-    public function create()
+    /** Untuk utang lama yang tidak punya nota. Utang dari kasir tercatat sendiri. */
+    public function create(): View
     {
-        //mengarah ke halaman tambah hutang
-        $pembeli = pembeli::all();
-        $penjualan = penjualan::all();
-        return view('hutang.create', compact('pembeli', 'penjualan'));
+        return view('hutang.form', ['pembeli' => Pembeli::orderBy('nama')->pluck('nama', 'id')]);
     }
 
-    /**
-     * Store a newly created resource in storage.
-     *
-     * @param  \Illuminate\Http\Request  $request
-     * @return \Illuminate\Http\Response
-     */
-    public function store(Request $request)
+    public function store(Request $request): RedirectResponse
     {
+        Hutang::create($request->validate([
+            'id_pembeli' => ['required', Rule::exists('pembelis', 'id')->withoutTrashed()],
+            'jumlah_kurang' => 'required|integer|min:1|max:'.self::MAKS_RUPIAH,
+        ]));
 
-        hutang::create($request->all());
-
-
-        return redirect("/hutang")->with("hasil", "Data hutang Berhasil ditambahkan!");
+        return redirect('/hutang')->with('hasil', 'Utang dicatat.');
     }
 
-    /**
-     * Display the specified resource.
-     *
-     * @param  \App\hutang  $hutang
-     * @return \Illuminate\Http\Response
-     */
-    public function show(hutang $hutang)
+    public function destroy(Hutang $hutang): RedirectResponse
     {
-        //
-    }
+        if ($hutang->id_penjualan || $hutang->pembayaran()->exists()) {
+            return back()->with('gagal', 'Utang yang berasal dari nota atau sudah dicicil tidak bisa dihapus. Batalkan notanya atau pembayarannya.');
+        }
+        $hutang->delete();
 
-    /**
-     * Show the form for editing the specified resource.
-     *
-     * @param  \App\hutang  $hutang
-     * @return \Illuminate\Http\Response
-     */
-    public function edit(hutang $hutang)
-    {
-        $pembeli = pembeli::all();
-        $penjualan = penjualan::all();
-        return view('hutang.edit', compact('pembeli', 'penjualan', "hutang"));
-    }
-
-    /**
-     * Update the specified resource in storage.
-     *
-     * @param  \Illuminate\Http\Request  $request
-     * @param  \App\hutang  $hutang
-     * @return \Illuminate\Http\Response
-     */
-    public function update(Request $request, hutang $hutang)
-    {
-
-        hutang::where("id", $hutang->id)
-            ->update([
-                "id_pembeli" => $request->id_pembeli ? $request->id_pembeli : $hutang->id_pembeli,
-                "id_penjualan" => $request->id_penjualan ? $request->id_penjualan : $hutang->id_penjualan,
-                "jumlah_kurang" => $request->jumlah_kurang ? $request->jumlah_kurang : $hutang->jumlah_kurang,
-
-            ]);
-
-        return redirect("/hutang")->with("hasil", "selamat data hutang anda berhasil diedit!");
-    }
-
-    /**
-     * Remove the specified resource from storage.
-     *
-     * @param  \App\hutang  $hutang
-     * @return \Illuminate\Http\Response
-     */
-    public function destroy(hutang $hutang)
-    {
-        // dd($hutang);
-        hutang::destroy($hutang->id);
-        // $data = $this->hutangModel->HapusDatahutang($hutang->id);
-        return redirect("/hutang")->with("hasil", "selamat data anda berhasil dihapus!");
+        return redirect('/hutang')->with('hasil', 'Catatan utang dihapus.');
     }
 }

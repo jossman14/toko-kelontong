@@ -2,110 +2,58 @@
 
 namespace App\Http\Controllers;
 
-use App\pembeli;
-
+use App\Models\Pembeli;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\View\View;
 
 class PembeliController extends Controller
 {
-
-    public function __construct()
+    public function index(): View
     {
-        $this->pembeliModel = new pembeli();
-    }
-    /**
-     * Display a listing of the resource.
-     *
-     * @return \Illuminate\Http\Response
-     */
-    public function index()
-    {
-        $data = pembeli::all();
-
-
-        return view('pembeli.index', compact('data'));
+        return view('pembeli.index', ['data' => Pembeli::withSum('hutang', 'jumlah_kurang')->orderBy('nama')->paginate(25)]);
     }
 
-    /**
-     * Show the form for creating a new resource.
-     *
-     * @return \Illuminate\Http\Response
-     */
-    public function create()
+    public function create(): View
     {
-        //mengarah ke halaman tambah pembeli
-        return view('pembeli.create');
+        return view('pembeli.form', ['pembeli' => new Pembeli]);
     }
 
-    /**
-     * Store a newly created resource in storage.
-     *
-     * @param  \Illuminate\Http\Request  $request
-     * @return \Illuminate\Http\Response
-     */
-    public function store(Request $request)
+    public function store(Request $request): RedirectResponse
     {
+        Pembeli::create($this->data($request));
 
-        pembeli::create($request->all());
-
-
-        return redirect("/pembeli")->with("hasil", "Data pembeli Berhasil ditambahkan!");
+        return redirect('/pembeli')->with('hasil', 'Pembeli ditambahkan.');
     }
 
-    /**
-     * Display the specified resource.
-     *
-     * @param  \App\pembeli  $pembeli
-     * @return \Illuminate\Http\Response
-     */
-    public function show(pembeli $pembeli)
+    public function edit(Pembeli $pembeli): View
     {
-        //
+        return view('pembeli.form', compact('pembeli'));
     }
 
-    /**
-     * Show the form for editing the specified resource.
-     *
-     * @param  \App\pembeli  $pembeli
-     * @return \Illuminate\Http\Response
-     */
-    public function edit(pembeli $pembeli)
+    public function update(Request $request, Pembeli $pembeli): RedirectResponse
     {
-        return view("pembeli.edit", compact("pembeli"));
+        $pembeli->update($this->data($request));
+
+        return redirect('/pembeli')->with('hasil', 'Pembeli disimpan.');
     }
 
-    /**
-     * Update the specified resource in storage.
-     *
-     * @param  \Illuminate\Http\Request  $request
-     * @param  \App\pembeli  $pembeli
-     * @return \Illuminate\Http\Response
-     */
-    public function update(Request $request, pembeli $pembeli)
+    public function destroy(Pembeli $pembeli): RedirectResponse
     {
+        if ($pembeli->hutang()->where('jumlah_kurang', '>', 0)->exists()) {
+            return back()->with('gagal', "{$pembeli->nama} masih punya utang, jadi belum bisa dihapus.");
+        }
+        $pembeli->delete();
 
-        pembeli::where("id", $pembeli->id)
-            ->update([
-                "nama" => $request->nama ? $request->nama : $pembeli->nama,
-                "alamat" => $request->alamat ? $request->alamat : $pembeli->alamat,
-                "no_hp" => $request->no_hp ? $request->no_hp : $pembeli->no_hp,
-
-            ]);
-
-        return redirect("/pembeli")->with("hasil", "selamat data pembeli anda berhasil diedit!");
+        return redirect('/pembeli')->with('hasil', "{$pembeli->nama} dihapus. Nota lama tetap tersimpan.");
     }
 
-    /**
-     * Remove the specified resource from storage.
-     *
-     * @param  \App\pembeli  $pembeli
-     * @return \Illuminate\Http\Response
-     */
-    public function destroy(pembeli $pembeli)
+    private function data(Request $request): array
     {
-        // dd($pembeli);
-        pembeli::destroy($pembeli->id);
-        // $data = $this->pembeliModel->HapusDatapembeli($pembeli->id);
-        return redirect("/pembeli")->with("hasil", "selamat data anda berhasil dihapus!");
+        return $request->validate([
+            'nama' => 'required|string|max:255',
+            'alamat' => 'nullable|string|max:255',
+            'no_hp' => ['nullable', 'string', 'max:30', 'regex:/^\+?[0-9 ()-]+$/'],
+        ]);
     }
 }

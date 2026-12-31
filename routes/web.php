@@ -1,36 +1,35 @@
 <?php
 
-/*
-|--------------------------------------------------------------------------
-| Web Routes
-|--------------------------------------------------------------------------
-|
-| Here is where you can register web routes for your application. These
-| routes are loaded by the RouteServiceProvider within a group which
-| contains the "web" middleware group. Now create something great!
-|
-*/
-
 use App\Http\Controllers\BarangController;
+use App\Http\Controllers\BerandaController;
 use App\Http\Controllers\DetailPenjualanController;
 use App\Http\Controllers\GudangController;
 use App\Http\Controllers\HutangController;
+use App\Http\Controllers\MasukController;
 use App\Http\Controllers\PembeliController;
 use App\Http\Controllers\PenjualanController;
 use App\Http\Controllers\PiutangController;
 use App\Http\Controllers\SupplierController;
+use Illuminate\Support\Facades\Route;
 
+Route::middleware('guest')->group(function () {
+    Route::get('/masuk', [MasukController::class, 'create'])->name('login');
+    Route::post('/masuk', [MasukController::class, 'store']);
+});
 
-// Route::get('/barang', [BarangController::class, 'index'])->name('barang');
-// Route::get('/tambah-barang', [BarangController::class, 'create'])->name('tambah-barang');
-// Route::post('/simpan-barang', [BarangController::class, 'store'])->name('simpan-barang');
+Route::middleware('auth')->group(function () {
+    Route::post('/keluar', [MasukController::class, 'destroy'])->name('keluar');
+    Route::get('/', BerandaController::class)->name('beranda');
 
-Route::resource('/', 'UserController');
-Route::resource('/barang', 'BarangController');
-Route::resource('/detail-penjualan', 'DetailPenjualanController');
-Route::resource('/gudang', 'GudangController');
-Route::resource('/hutang', 'HutangController');
-Route::resource('/pembeli', 'PembeliController');
-Route::resource('/penjualan', 'PenjualanController');
-Route::resource('/piutang', 'PiutangController');
-Route::resource('/supplier', 'SupplierController');
+    Route::resource('barang', BarangController::class)->except('show');
+    Route::resource('supplier', SupplierController::class)->except('show');
+    Route::resource('pembeli', PembeliController::class)->except('show');
+    Route::resource('gudang', GudangController::class)->except('show');
+    Route::post('/gudang/{gudang}/pindah', [GudangController::class, 'pindah'])->name('gudang.pindah');
+
+    Route::resource('penjualan', PenjualanController::class)->except('edit', 'update');
+    Route::get('/detail-penjualan', DetailPenjualanController::class)->name('detail-penjualan.index');
+    Route::redirect('/detail-penjualan/create', '/penjualan/create');
+    Route::resource('hutang', HutangController::class)->except('show', 'edit', 'update');
+    Route::resource('piutang', PiutangController::class)->except('show', 'edit', 'update');
+});

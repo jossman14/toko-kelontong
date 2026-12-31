@@ -2,115 +2,123 @@
 
 namespace App\Http\Controllers;
 
-use App\pembeli;
-use App\penjualan;
-
+use App\Models\Barang;
+use App\Models\DetailPenjualan;
+use App\Models\Hutang;
+use App\Models\Pembeli;
+use App\Models\Penjualan;
+use App\Models\Piutang;
+use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
+use Illuminate\View\View;
 
 class PenjualanController extends Controller
 {
-
-    public function __construct()
+    public function index(): View
     {
-        $this->penjualanModel = new penjualan();
-    }
-    /**
-     * Display a listing of the resource.
-     *
-     * @return \Illuminate\Http\Response
-     */
-    public function index()
-    {
-        // $data = penjualan::all();
-        $data = penjualan::with("pembeli")->get();
-
-
-
-        return view('penjualan.index', compact('data'));
+        return view('penjualan.index', ['data' => Penjualan::with('pembeli', 'hutang')->latest('id')->paginate(25)]);
     }
 
-    /**
-     * Show the form for creating a new resource.
-     *
-     * @return \Illuminate\Http\Response
-     */
-    public function create()
+    public function create(): View
     {
-        //mengarah ke halaman tambah penjualan
-        $pembeli = pembeli::all();
-        return view('penjualan.create', compact('pembeli'));
+        return view('penjualan.create', [
+            'barang' => Barang::orderBy('nama_barang')->get()->map(fn (Barang $b) => [
+                'id' => $b->id, 'nama' => $b->nama_barang, 'harga' => $b->hargaJual(), 'stok' => $b->jumlah_stok,
+            ]),
+            'pembeli' => Pembeli::orderBy('nama')->pluck('nama', 'id'),
+            'kunci' => old('kunci', (string) Str::uuid()),
+        ]);
     }
 
-    /**
-     * Store a newly created resource in storage.
-     *
-     * @param  \Illuminate\Http\Request  $request
-     * @return \Illuminate\Http\Response
-     */
-    public function store(Request $request)
+    public function store(Request $request): RedirectResponse
     {
+        $data = $request->validate([
+            'kunci' => 'required|uuid',
+            'id_pembeli' => ['nullable', Rule::exists('pembelis', 'id')->withoutTrashed()],
+            'bayar' => 'required|integer|min:0|max:'.self::MAKS_RUPIAH * 100,
+            'item' => 'required|array|min:1|max:200',
+            'item.*.id_barang' => 'required|integer|distinct',
+            'item.*.jumlah' => 'required|integer|min:1|max:'.self::MAKS_JUMLAH,
+        ]);
 
-        penjualan::create($request->all());
+        // Tombol yang terklik dua kali mengirim kunci yang sama: tampilkan nota pertama, jangan catat lagi.
+        if ($lama = Penjualan::withTrashed()->firstWhere('kunci', $data['kunci'])) {
+            return $this->keNota($lama);
+        }
+        try {
+            $penjualan = DB::transaction(fn () => $this->catat($data), 3);
+        } catch (UniqueConstraintViolationException) {
+            return $this->keNota(Penjualan::withTrashed()->where('kunci', $data['kunci'])->firstOrFail());
+        }
 
-
-        return redirect("/penjualan")->with("hasil", "Data penjualan Berhasil ditambahkan!");
+        return $this->keNota($penjualan)->with('hasil', 'Transaksi tersimpan.');
     }
 
-    /**
-     * Display the specified resource.
-     *
-     * @param  \App\penjualan  $penjualan
-     * @return \Illuminate\Http\Response
-     */
-    public function show(penjualan $penjualan)
+    public function show(Penjualan $penjualan): View
     {
-        //
+        return view('penjualan.show', ['penjualan' => $penjualan->load('pembeli', 'detail.barang', 'hutang')]);
     }
 
-    /**
-     * Show the form for editing the specified resource.
-     *
-     * @param  \App\penjualan  $penjualan
-     * @return \Illuminate\Http\Response
-     */
-    public function edit(penjualan $penjualan)
+    /** Batalkan nota: stok kembali, utang dan pembayarannya ikut dibatalkan. */
+    public function destroy(Penjualan $penjualan): RedirectResponse
     {
-        $pembeli = pembeli::all();
+        DB::transaction(function () use ($penjualan) {
+            $penjualan = Penjualan::lockForUpdate()->findOrFail($penjualan->id);
+            foreach ($penjualan->detail()->orderBy('id_barang')->get() as $baris) {
+                Barang::withTrashed()->whereKey($baris->id_barang)->increment('jumlah_stok', $baris->jumlah_barang);
+            }
+            foreach ([DetailPenjualan::class, Hutang::class, Piutang::class] as $model) {
+                $model::where('id_penjualan', $penjualan->id)->delete();
+            }
+            $penjualan->delete();
+        });
 
-        return view("penjualan.edit", compact("penjualan", "pembeli"));
+        return redirect('/penjualan')->with('hasil', "Nota #{$penjualan->id} dibatalkan dan stoknya dikembalikan.");
     }
 
-    /**
-     * Update the specified resource in storage.
-     *
-     * @param  \Illuminate\Http\Request  $request
-     * @param  \App\penjualan  $penjualan
-     * @return \Illuminate\Http\Response
-     */
-    public function update(Request $request, penjualan $penjualan)
+    private function keNota(Penjualan $penjualan): RedirectResponse
     {
-
-        penjualan::where("id", $penjualan->id)
-            ->update([
-                "id_pembeli" => $request->id_pembeli ? $request->id_pembeli : $penjualan->id_pembeli,
-                "jumlah_total" => $request->jumlah_total ? $request->jumlah_total : $penjualan->jumlah_total,
-
-            ]);
-
-        return redirect("/penjualan")->with("hasil", "selamat data penjualan anda berhasil diedit!");
+        return $penjualan->trashed()
+            ? redirect('/penjualan')->with('gagal', "Nota #{$penjualan->id} sudah dibatalkan.")
+            : redirect()->route('penjualan.show', $penjualan);
     }
 
-    /**
-     * Remove the specified resource from storage.
-     *
-     * @param  \App\penjualan  $penjualan
-     * @return \Illuminate\Http\Response
-     */
-    public function destroy(penjualan $penjualan)
+    /** Harga dan total dihitung dari basis data, bukan dari isian peramban. */
+    private function catat(array $data): Penjualan
     {
-        // dd($penjualan);
-        penjualan::destroy($penjualan->id);
-        // $data = $this->penjualanModel->HapusDatapenjualan($penjualan->id);
-        return redirect("/penjualan")->with("hasil", "selamat data anda berhasil dihapus!");
+        $jumlah = array_column($data['item'], 'jumlah', 'id_barang');
+        $barang = Barang::whereKey(array_keys($jumlah))->orderBy('id')->lockForUpdate()->get()->keyBy('id');
+        $baris = [];
+        $total = 0;
+        foreach ($jumlah as $id => $n) {
+            $b = $barang->get($id) ?? throw ValidationException::withMessages(['item' => 'Ada barang yang sudah dihapus. Muat ulang halaman kasir.']);
+            if ($n > $b->jumlah_stok) {
+                throw ValidationException::withMessages(['item' => "Stok {$b->nama_barang} tinggal {$b->jumlah_stok}."]);
+            }
+            $harga = $b->hargaJual() * $n;
+            $total += $harga;
+            $baris[] = ['id_barang' => $id, 'jumlah_barang' => $n, 'jumlah_harga' => $harga];
+        }
+        $kurang = max(0, $total - $data['bayar']);
+        $pembeli = $data['id_pembeli'] ?? null;
+        if ($kurang > 0 && ! $pembeli) {
+            throw ValidationException::withMessages(['bayar' => 'Uangnya kurang Rp'.number_format($kurang, 0, ',', '.').'. Pilih pembeli untuk mencatatnya sebagai utang.']);
+        }
+
+        $penjualan = Penjualan::create(['id_pembeli' => $pembeli, 'jumlah_total' => $total, 'bayar' => $data['bayar'], 'kunci' => $data['kunci']]);
+        foreach ($baris as $isi) {
+            $penjualan->detail()->create($isi + ['id_pembeli' => $pembeli, 'lunas' => $kurang ? DetailPenjualan::BELUM_LUNAS : DetailPenjualan::LUNAS]);
+            $barang[$isi['id_barang']]->decrement('jumlah_stok', $isi['jumlah_barang']);
+        }
+        if ($kurang > 0) {
+            Hutang::create(['id_pembeli' => $pembeli, 'id_penjualan' => $penjualan->id, 'jumlah_kurang' => $kurang]);
+        }
+
+        return $penjualan;
     }
 }
