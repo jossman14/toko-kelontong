@@ -1,59 +1,16 @@
-@extends('test.layout-test')
-
-
-@section('JudulHalaman', "Halaman Awal")
-
-@section('IsiHalaman')
-<div class="container">
-    <h1>Halaman index</h1>
-    @if (session('hasil'))
-
-    <div class="alert alert-warning alert-dismissible fade show" role="alert">
-        <strong>{{ session('hasil') }}</strong>
-        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
-      </div>
-@endif
-    <a class="btn btn-primary" href="{{route("hutang.create")}}" role="button">Tambah Barang</a>
-    <table class="table">
-        <thead>
-          <tr>
-            <th scope="col">No.</th>
-            <th scope="col">Id pembeli</th>
-            <th scope="col">id penjualan</th>
-            <th scope="col">jumlah kurang</th>
-            <th>Action</th>
-
-          </tr>
-        </thead>
+<x-layout judul="Utang pembeli">
+    <div class="kepala"><h1>Utang pembeli</h1><a class="tombol garis" href="{{ route('hutang.create') }}">Catat utang lama</a></div>
+    @if ($data->isEmpty())<p class="kosong">Tidak ada utang. Utang tercatat sendiri saat uang di kasir kurang.</p>@else
+    <p class="total-utang">Total belum dibayar <strong>@rupiah($total)</strong></p>
+    <table>
+        <thead><tr><th>Pembeli</th><th>Tanggal</th><th>Nota</th><th class="angka">Sisa</th><th><span class="sr">Aksi</span></th></tr></thead>
         <tbody>
-            @foreach ($data as $item)
-            <tr>
-                <th scope="row">{{ $loop->iteration }}</th>
-
-                <td>{{$item->pembeli->nama}}</td>
-                <td>{{$item->penjualan->id_pembeli}}</td>
-                <td>{{$item->jumlah_kurang}}</td>
-
-
-                <td>
-    <a class="btn btn-outline-dark" href="{{route("hutang.edit", $item->id)}}" role="button">Edit</a>
-
-
-    <form action="{{ route("hutang.destroy", $item ) }}" method="post"
-                                        class="d-inline-block" style="margin: 0.4em 0;">
-                                        @csrf
-                                        @method("delete")
-                                        <button type="submit" class="btn btn-bordered btn-danger "
-                                            onclick="return confirm('apakah anda yakin menghapus barang {{ $item->nama_barang }}?');"><i
-                                                class="fa fa-check mr-1"></i>Hapus</button>
-                                    </form>
-                  </td>
-
-              </tr>
+        @foreach ($data as $h)
+            @php($nama = $h->pembeli->nama ?? 'Tanpa nama')
+            <tr><th scope="row">{{ $nama }}</th><td data-label="Tanggal">{{ $h->created_at?->translatedFormat('j M Y') ?? '-' }}</td><td data-label="Nota">@if ($h->id_penjualan)<a href="{{ url('penjualan/'.$h->id_penjualan) }}">#{{ $h->id_penjualan }}</a>@else Tanpa nota @endif</td><td class="angka" data-label="Sisa">@if ($h->jumlah_kurang)@rupiah($h->jumlah_kurang)@else Lunas @endif</td>
+                <td class="aksi">@if ($h->jumlah_kurang)<a href="{{ route('piutang.create', ['hutang' => $h->id]) }}" aria-label="Terima pembayaran dari {{ $nama }}">Terima pembayaran</a>@endif @unless ($h->id_penjualan)<x-hapus :ke="route('hutang.destroy', $h)" :tanya="'Hapus catatan utang '.$nama.'?'" />@endunless</td></tr>
         @endforeach
-
         </tbody>
-      </table>
-
-</div>
-@endsection
+    </table>
+    {{ $data->links() }}@endif
+</x-layout>

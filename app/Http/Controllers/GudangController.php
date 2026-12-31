@@ -2,110 +2,83 @@
 
 namespace App\Http\Controllers;
 
-use App\gudang;
-use App\barang;
-
+use App\Models\Barang;
+use App\Models\Gudang;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
+use Illuminate\View\View;
 
 class GudangController extends Controller
 {
-
-    public function __construct()
+    public function index(): View
     {
-        $this->gudangModel = new gudang();
-    }
-    /**
-     * Display a listing of the resource.
-     *
-     * @return \Illuminate\Http\Response
-     */
-    public function index()
-    {
-        $data = gudang::with("barang")->get();
-
-        return view('gudang.index', compact('data'));
+        return view('gudang.index', ['data' => Gudang::with('barang')->latest('id')->paginate(25)]);
     }
 
-    /**
-     * Show the form for creating a new resource.
-     *
-     * @return \Illuminate\Http\Response
-     */
-    public function create()
+    public function create(): View
     {
-        //mengarah ke halaman tambah gudang
-        $barang = barang::all();
-        return view('gudang.create', compact("barang"));
+        return $this->form(new Gudang);
     }
 
-    /**
-     * Store a newly created resource in storage.
-     *
-     * @param  \Illuminate\Http\Request  $request
-     * @return \Illuminate\Http\Response
-     */
-    public function store(Request $request)
+    public function store(Request $request): RedirectResponse
     {
+        Gudang::create($this->data($request));
 
-        gudang::create($request->all());
-
-
-        return redirect("/gudang")->with("hasil", "Data gudang Berhasil ditambahkan!");
+        return redirect('/gudang')->with('hasil', 'Stok gudang ditambahkan.');
     }
 
-    /**
-     * Display the specified resource.
-     *
-     * @param  \App\gudang  $gudang
-     * @return \Illuminate\Http\Response
-     */
-    public function show(gudang $gudang)
+    public function edit(Gudang $gudang): View
     {
-        //
+        return $this->form($gudang);
     }
 
-    /**
-     * Show the form for editing the specified resource.
-     *
-     * @param  \App\gudang  $gudang
-     * @return \Illuminate\Http\Response
-     */
-    public function edit(gudang $gudang)
+    public function update(Request $request, Gudang $gudang): RedirectResponse
     {
-        $barang = barang::all();
+        $gudang->update($this->data($request));
 
-        return view("gudang.edit", compact("gudang", "barang"));
+        return redirect('/gudang')->with('hasil', 'Stok gudang disimpan.');
     }
 
-    /** 
-     * Update the specified resource in storage.
-     *
-     * @param  \Illuminate\Http\Request  $request
-     * @param  \App\gudang  $gudang
-     * @return \Illuminate\Http\Response
-     */
-    public function update(Request $request, gudang $gudang)
+    public function destroy(Gudang $gudang): RedirectResponse
     {
+        $gudang->delete();
 
-        gudang::where("id", $gudang->id)
-            ->update(["id_barang" => $request->id_barang ? $request->id_barang : $gudang->id_barang, "jumlah_barang" => $request->jumlah_barang ? $request->jumlah_barang : $gudang->jumlah_barang,
-
-            ]);
-
-        return redirect("/gudang")->with("hasil", "selamat data gudang anda berhasil diedit!");
+        return redirect('/gudang')->with('hasil', 'Catatan stok gudang dihapus.');
     }
 
-    /**
-     * Remove the specified resource from storage.
-     *
-     * @param  \App\gudang  $gudang
-     * @return \Illuminate\Http\Response
-     */
-    public function destroy(gudang $gudang)
+    /** Pindahkan sebagian stok gudang ke rak toko. */
+    public function pindah(Request $request, Gudang $gudang): RedirectResponse
     {
-        // dd($gudang);
-        gudang::destroy($gudang->id);
-        // $data = $this->gudangModel->HapusDatagudang($gudang->id);
-        return redirect("/gudang")->with("hasil", "selamat data anda berhasil dihapus!");
+        $jumlah = (int) $request->validate(['jumlah' => 'required|integer|min:1|max:'.self::MAKS_JUMLAH])['jumlah'];
+        DB::transaction(function () use ($gudang, $jumlah) {
+            $gudang = Gudang::lockForUpdate()->findOrFail($gudang->id);
+            $barang = Barang::lockForUpdate()->find($gudang->id_barang);
+            if (! $barang) {
+                throw ValidationException::withMessages(['jumlah' => 'Barang ini sudah dihapus.']);
+            }
+            if ($jumlah > $gudang->jumlah_barang) {
+                throw ValidationException::withMessages(['jumlah' => "Stok gudang {$barang->nama_barang} hanya {$gudang->jumlah_barang}."]);
+            }
+            $gudang->decrement('jumlah_barang', $jumlah);
+            $barang->increment('jumlah_stok', $jumlah);
+        });
+
+        return redirect('/gudang')->with('hasil', "{$jumlah} barang dipindahkan ke toko.");
+    }
+
+    private function form(Gudang $gudang): View
+    {
+        return view('gudang.form', ['gudang' => $gudang, 'barang' => Barang::orderBy('nama_barang')->pluck('nama_barang', 'id')]);
+    }
+
+    private function data(Request $request): array
+    {
+        return $request->validate([
+            'id_barang' => ['required', Rule::exists('barangs', 'id')->withoutTrashed()],
+            'jumlah_barang' => 'required|integer|min:0|max:'.self::MAKS_JUMLAH,
+        ]);
     }
 }

@@ -2,12 +2,10 @@
 
 namespace App\Http\Controllers;
 
-use Illuminate\Foundation\Bus\DispatchesJobs;
-use Illuminate\Routing\Controller as BaseController;
-use Illuminate\Foundation\Validation\ValidatesRequests;
-use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
-
-class Controller extends BaseController
+abstract class Controller
 {
-    use AuthorizesRequests, DispatchesJobs, ValidatesRequests;
+    /** Batas angka supaya hasil kali harga dan jumlah tetap aman di kolom BIGINT. */
+    protected const MAKS_RUPIAH = 1_000_000_000;
+
+    protected const MAKS_JUMLAH = 100_000;
 }

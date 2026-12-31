@@ -1,0 +1,7 @@
+{
+    "preset": "laravel",
+    "notName": [
+        "2014_*.php",
+        "2021_*.php"
+    ]
+}

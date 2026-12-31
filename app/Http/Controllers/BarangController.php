@@ -2,114 +2,74 @@
 
 namespace App\Http\Controllers;
 
-use App\barang;
-use App\supplier;
+use App\Models\Barang;
+use App\Models\Gudang;
+use App\Models\Supplier;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
+use Illuminate\View\View;
 
 class BarangController extends Controller
 {
-
-    public function __construct()
+    public function index(Request $request): View
     {
-        $this->BarangModel = new barang();
-    }
-    /**
-     * Display a listing of the resource.
-     *
-     * @return \Illuminate\Http\Response
-     */
-    public function index()
-    {
-        $data = barang::with("supplier")->get();
+        $q = $request->query('q');
+        $cari = is_string($q) ? mb_substr(trim($q), 0, 100) : '';
+        $data = Barang::with('supplier')->when($cari !== '', fn ($q) => $q->whereLike('nama_barang', '%'.addcslashes($cari, '%_\\').'%'))
+            ->orderBy('nama_barang')->paginate(25)->withQueryString();
 
-
-
-        return view('test.index', compact('data'));
+        return view('barang.index', compact('data', 'cari'));
     }
 
-    /**
-     * Show the form for creating a new resource.
-     *
-     * @return \Illuminate\Http\Response
-     */
-    public function create()
+    public function create(): View
     {
-        //mengarah ke halaman tambah barang
-        $supplier = supplier::all();
-        return view('test.create', compact('supplier'));
+        return $this->form(new Barang(['diskon' => 0, 'jumlah_stok' => 0]));
     }
 
-    /**
-     * Store a newly created resource in storage.
-     *
-     * @param  \Illuminate\Http\Request  $request
-     * @return \Illuminate\Http\Response
-     */
-    public function store(Request $request)
+    public function store(Request $request): RedirectResponse
     {
+        Barang::create($this->data($request));
 
-        barang::create($request->all());
-
-
-        return redirect("/barang")->with("hasil", "Data Barang Berhasil ditambahkan!");
+        return redirect('/barang')->with('hasil', 'Barang ditambahkan.');
     }
 
-    /**
-     * Display the specified resource.
-     *
-     * @param  \App\barang  $barang
-     * @return \Illuminate\Http\Response
-     */
-    public function show(barang $barang)
+    public function edit(Barang $barang): View
     {
-        //
+        return $this->form($barang);
     }
 
-    /**
-     * Show the form for editing the specified resource.
-     *
-     * @param  \App\barang  $barang
-     * @return \Illuminate\Http\Response
-     */
-    public function edit(barang $barang)
+    public function update(Request $request, Barang $barang): RedirectResponse
     {
-        return view("test.edit", compact("barang"));
+        $barang->update($this->data($request));
+
+        return redirect('/barang')->with('hasil', 'Barang disimpan.');
     }
 
-    /**
-     * Update the specified resource in storage.
-     *
-     * @param  \Illuminate\Http\Request  $request
-     * @param  \App\barang  $barang
-     * @return \Illuminate\Http\Response
-     */
-    public function update(Request $request, barang $barang)
+    public function destroy(Barang $barang): RedirectResponse
     {
+        if (Gudang::where('id_barang', $barang->id)->where('jumlah_barang', '>', 0)->exists()) {
+            return back()->with('gagal', "{$barang->nama_barang} masih punya stok di gudang. Pindahkan atau hapus stoknya dulu.");
+        }
+        $barang->delete();
 
-        barang::where("id", $barang->id)
-            ->update([
-                "nama_barang" => $request->nama_barang ? $request->nama_barang : $barang->nama_barang,
-                "harga" => $request->harga ? $request->harga : $barang->harga,
-                "diskon" => $request->diskon ? $request->diskon : $barang->diskon,
-                "jumlah_stok" => $request->jumlah_stok ? $request->jumlah_stok : $barang->jumlah_stok,
-                "kadaluarsa" => $request->kadaluarsa ? $request->kadaluarsa : $barang->kadaluarsa,
-                "id_supplier" => $request->id_supplier ? $request->id_supplier : $barang->id_supplier,
-            ]);
-
-        return redirect("/barang")->with("hasil", "selamat data barang anda berhasil diedit!");
+        return redirect('/barang')->with('hasil', "{$barang->nama_barang} dihapus. Nota lama tetap tersimpan.");
     }
 
-    /**
-     * Remove the specified resource from storage.
-     *
-     * @param  \App\barang  $barang
-     * @return \Illuminate\Http\Response
-     */
-    public function destroy(barang $barang)
+    private function form(Barang $barang): View
     {
-        // dd($barang);
-        barang::destroy($barang->id);
-        // $data = $this->BarangModel->HapusDataBarang($barang->id);
-        return redirect("/barang")->with("hasil", "selamat data anda berhasil dihapus!");
+        return view('barang.form', ['barang' => $barang, 'supplier' => Supplier::orderBy('nama_supplier')->pluck('nama_supplier', 'id')]);
+    }
+
+    private function data(Request $request): array
+    {
+        return $request->validate([
+            'nama_barang' => 'required|string|max:255',
+            'harga' => 'required|integer|min:0|max:'.self::MAKS_RUPIAH,
+            'diskon' => 'required|integer|min:0|lte:harga',
+            'jumlah_stok' => 'required|integer|min:0|max:'.self::MAKS_JUMLAH,
+            'kadaluarsa' => 'nullable|date_format:Y-m-d',
+            'id_supplier' => ['nullable', Rule::exists('suppliers', 'id')->withoutTrashed()],
+        ]);
     }
 }
